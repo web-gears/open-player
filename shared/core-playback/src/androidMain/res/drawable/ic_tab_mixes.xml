@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+  <!-- Equalizer dynamic mixes bars -->
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M8,18h4v12H8zM15,12h4v24h-4zM22,7h4v34h-4zM29,14h4v20h-4zM36,20h4v8h-4z"/>
+</vector>

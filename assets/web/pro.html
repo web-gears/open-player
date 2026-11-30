@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenPlayer Pro — Upgrade on Phone</title>
+  <meta name="description" content="Unlock OpenPlayer Pro across your phone, Android Auto, and Android Automotive OS vehicle.">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <meta name="theme-color" content="#f97316">
+  <style>
+    :root {
+      --bg: #0a0b0e;
+      --card-bg: #12141a;
+      --border: #262a36;
+      --warm-border: #38261a;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #f97316;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--warm-border);
+      border-radius: 16px;
+      max-width: 440px;
+      width: 100%;
+      padding: 32px 24px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      background: #1a1d26;
+      border: 1px solid var(--amber);
+      color: var(--amber);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 24px; margin-bottom: 10px; }
+    p { color: var(--text-muted); font-size: 15px; line-height: 1.5; margin-bottom: 20px; }
+    .note {
+      background: #1a1d26;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 22px;
+      text-align: left;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 15px 20px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+      margin-bottom: 12px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #0a0b0e;
+    }
+    .btn-secondary {
+      background: #1a1d26;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+  </style>
+  <script>
+    (function() {
+      var search = window.location.search || "";
+      var customSchemeUri = "openplayer://pro" + search;
+      var fallbackUrl = encodeURIComponent(window.location.href);
+      var androidIntentUri = "intent://pro" + search + "#Intent;scheme=openplayer;package=org.openplayer;S.browser_fallback_url=" + fallbackUrl + ";end";
+
+      window.__openPlayerProCustomUri = customSchemeUri;
+      window.__openPlayerProIntentUri = androidIntentUri;
+
+      var ua = navigator.userAgent || "";
+      if (/Android/i.test(ua)) {
+        window.location.replace(androidIntentUri);
+      } else {
+        window.location.replace(customSchemeUri);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">OpenPlayer Pro</div>
+    <h1>Upgrade on Your Phone</h1>
+    <p id="pro-desc">Open OpenPlayer on your Android phone to start your 14-day free trial or unlock Lifetime Pro.</p>
+    <div class="note">
+      Subscribing in OpenPlayer with the same Google account automatically unlocks Party Jam (Jellyfin), Auto-Add to Queue, Smart Crossfade, and ReplayGain on your Android Automotive OS car display.
+    </div>
+    <a id="open-app-btn" class="btn btn-primary" href="openplayer://pro">Open in OpenPlayer App</a>
+    <a class="btn btn-secondary" href="https://play.google.com/store/apps/details?id=org.openplayer">Get OpenPlayer on Google Play</a>
+  </div>
+  <script>
+    (function() {
+      var openBtn = document.getElementById("open-app-btn");
+      var isAndroid = /Android/i.test(navigator.userAgent || "");
+      openBtn.href = isAndroid ? window.__openPlayerProIntentUri : window.__openPlayerProCustomUri;
+
+      var params = new URLSearchParams(window.location.search);
+      var plan = params.get("plan");
+      if (plan) {
+        var label = plan.charAt(0).toUpperCase() + plan.slice(1);
+        document.getElementById("pro-desc").textContent =
+          "Selected plan: OpenPlayer Pro (" + label + "). Tap below to complete checkout in the OpenPlayer app.";
+      }
+    })();
+  </script>
+</body>
+</html>

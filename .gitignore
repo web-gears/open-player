@@ -1,0 +1,60 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Kotlin Multiplatform / Native
+.kotlin/
+kotlin-js-store/
+
+# Xcode / iOS
+app-ios/Pods/
+app-ios/build/
+app-ios/*.xcworkspace
+app-ios/DerivedData/
+*.xcuserdata
+
+# Keystores & Signing
+*.jks
+*.keystore
+*.p12
+*.p8
+*.cer
+*.mobileprovision
+*.pem
+*.key
+*.bks
+*.jceks
+keystore.properties
+key.properties
+
+# Environment & Service Secrets
+.env
+.env.*
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+play-account*.json
+
+# Build outputs & Bundles
+*.apk
+*.aab
+*.zip
+distribution/
+assets/store/google-play/*screenshots*/
+
+# Tooling & Python caches
+.impeccable/
+__pycache__/
+*.py[cod]
+
+

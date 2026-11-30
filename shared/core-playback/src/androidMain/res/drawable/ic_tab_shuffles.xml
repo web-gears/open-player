@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+  <!-- Shuffle crossing arrows -->
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M21.18,18.34L10.82,8 8,10.82l10.34,10.34 2.84,-2.82zM29,8l4.08,4.08L8,37.18 10.82,40 35.92,14.92 40,19V8h-11zm0.66,18.82l-2.82,2.82 6.26,6.26L29,40H40v-11l-4.08,4.08 -6.26,-6.26z"/>
+</vector>

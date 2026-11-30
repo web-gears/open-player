@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+  <!-- Offline downloaded circular arrow -->
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M24,4C12.98,4 4,12.98 4,24s8.98,20 20,20 20,-8.98 20,-20S35.02,4 24,4zm-2,16v-8h4v8h6l-8,8 -8,-8h6zm12,14H14v-4h20v4z"/>
+</vector>

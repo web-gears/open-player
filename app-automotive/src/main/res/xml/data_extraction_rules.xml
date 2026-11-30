@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="openplayer_prefs.xml" />
+        <exclude domain="sharedpref" path="openplayer_entitlements.xml" />
+        <exclude domain="sharedpref" path="openplayer_billing_meta.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="openplayer_prefs.xml" />
+        <exclude domain="sharedpref" path="openplayer_entitlements.xml" />
+        <exclude domain="sharedpref" path="openplayer_billing_meta.xml" />
+    </device-transfer>
+</data-extraction-rules>

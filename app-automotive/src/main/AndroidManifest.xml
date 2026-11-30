@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Required feature declaration for Android Automotive OS (Parked & Driving Media App) -->
+    <uses-feature
+        android:name="android.hardware.type.automotive"
+        android:required="true" />
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.screen.portrait"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.screen.landscape"
+        android:required="false" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <queries>
+        <intent>
+            <action android:name="android.car.intent.action.MEDIA_TEMPLATE" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="OpenPlayer"
+        android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:appCategory="audio"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <meta-data
+            android:name="com.android.automotive"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!--
+            Parked-only Sign-In, Settings & Party Jam QR Activity.
+            Marked distractionOptimized="false" so AAOS CarUxRestrictions blocks custom UI while driving.
+        -->
+        <activity
+            android:name=".CarSignInAndJamActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:label="OpenPlayer Settings">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- Party Jam Deep Link Support for car parked UI -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="openplayer.org"
+                    android:pathPrefix="/jam" />
+                <data
+                    android:scheme="http"
+                    android:host="openplayer.org"
+                    android:pathPrefix="/jam" />
+                <data
+                    android:scheme="https"
+                    android:host="www.openplayer.org"
+                    android:pathPrefix="/jam" />
+                <data
+                    android:scheme="http"
+                    android:host="www.openplayer.org"
+                    android:pathPrefix="/jam" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="openplayer"
+                    android:host="jam" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="openplayer" />
+            </intent-filter>
+            <meta-data
+                android:name="distractionOptimized"
+                android:value="false" />
+        </activity>
+
+        <!-- Media3 MediaLibraryService: Primary browsing & playback engine for AAOS OEM Media Center -->
+        <service
+            android:name="org.openplayer.core.playback.android.OpenPlayerMediaLibraryService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="org.openplayer.UNIFIED_QUEUE_ENGINE"
+                android:value="true" />
+        </service>
+
+        <!-- Serves local content:// artwork URIs to the car's OEM Media Center -->
+        <provider
+            android:name="org.openplayer.core.playback.android.ArtworkContentProvider"
+            android:authorities="${applicationId}.artwork"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
+        <!-- MediaButtonReceiver for hardware/steering wheel media buttons -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+</manifest>

@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Join Party Jam — OpenPlayer</title>
+  <meta name="description" content="Join an active OpenPlayer Party Jam session on your phone or car head unit.">
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <meta name="theme-color" content="#f97316">
+  <style>
+    :root {
+      --bg: #0a0b0e;
+      --card-bg: #12141a;
+      --border: #262a36;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #f97316;
+      --accent-deep: #ea580c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      max-width: 440px;
+      width: 100%;
+      padding: 32px 24px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(249, 115, 22, 0.15);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 24px; margin-bottom: 8px; }
+    p { color: var(--text-muted); font-size: 15px; line-height: 1.5; margin-bottom: 24px; }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 15px 20px;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+      margin-bottom: 12px;
+      transition: opacity 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #0a0b0e;
+    }
+    .btn-secondary {
+      background: #1a1d26;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .meta {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 16px;
+      word-break: break-all;
+    }
+  </style>
+  <script>
+    (function() {
+      var hashParams = window.location.hash ? window.location.hash.substring(1) : "";
+      var searchParams = window.location.search ? window.location.search.substring(1) : "";
+      var paramStr = hashParams || searchParams;
+      var querySuffix = paramStr ? ("?" + paramStr) : "";
+      var customSchemeUri = "openplayer://jam" + querySuffix;
+      var safeFallbackUrl = encodeURIComponent(window.location.origin + window.location.pathname);
+      var androidIntentUri = "intent://jam" + querySuffix + "#Intent;scheme=openplayer;package=org.openplayer;S.browser_fallback_url=" + safeFallbackUrl + ";end";
+
+      window.__openPlayerParamStr = paramStr;
+      window.__openPlayerCustomUri = customSchemeUri;
+      window.__openPlayerIntentUri = androidIntentUri;
+
+      var ua = navigator.userAgent || "";
+      var isAndroid = /Android/i.test(ua);
+
+      // Immediately launch the native app via Android intent:// or custom scheme
+      if (isAndroid) {
+        window.location.replace(androidIntentUri);
+      } else {
+        window.location.replace(customSchemeUri);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">Party Jam Live Session</div>
+    <h1>Open in OpenPlayer</h1>
+    <p id="jam-desc">Connecting your phone as a Guest Controller for the active Party Jam session...</p>
+    <a id="open-intent-btn" class="btn btn-primary" href="openplayer://jam">Open in OpenPlayer App</a>
+    <a id="open-scheme-btn" class="btn btn-secondary" href="openplayer://jam">Launch via Direct Scheme</a>
+    <button id="copy-link-btn" class="btn btn-secondary" type="button">Copy Jam Link</button>
+    <div id="status-msg" class="meta"></div>
+  </div>
+  <script>
+    (function() {
+      var intentBtn = document.getElementById("open-intent-btn");
+      var schemeBtn = document.getElementById("open-scheme-btn");
+      var copyBtn = document.getElementById("copy-link-btn");
+      var statusMsg = document.getElementById("status-msg");
+      var isAndroid = /Android/i.test(navigator.userAgent || "");
+
+      intentBtn.href = isAndroid ? window.__openPlayerIntentUri : window.__openPlayerCustomUri;
+      schemeBtn.href = window.__openPlayerCustomUri;
+
+      var params = new URLSearchParams(window.__openPlayerParamStr || "");
+      var group = params.get("group");
+      if (group) {
+        document.getElementById("jam-desc").textContent =
+          "Ready to join session \"" + group + "\". Tap below if OpenPlayer did not open automatically.";
+      }
+
+      copyBtn.addEventListener("click", function() {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(window.location.href).then(function() {
+            statusMsg.textContent = "Jam link copied! Open OpenPlayer and tap Join Jam.";
+          });
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

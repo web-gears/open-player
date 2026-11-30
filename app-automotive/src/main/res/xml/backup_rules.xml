@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="openplayer_prefs.xml" />
+    <exclude domain="sharedpref" path="openplayer_entitlements.xml" />
+    <exclude domain="sharedpref" path="openplayer_billing_meta.xml" />
+</full-backup-content>
