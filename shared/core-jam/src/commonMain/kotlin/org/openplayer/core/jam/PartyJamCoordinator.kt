@@ -375,6 +375,12 @@ class PartyJamCoordinator(
             }
         }
 
+        if (trimmed.contains("://") && params.isEmpty()) {
+            throw IllegalArgumentException(
+                "Jam link is missing session parameters. Make sure OpenPlayer is updated on both devices and scan the QR code again."
+            )
+        }
+
         // Otherwise construct payload from query parameters
         val serverId = params["server"] ?: params["serverId"] ?: ""
         val hostSessionId = queryHostSession ?: "car-host-session"
@@ -397,7 +403,7 @@ class PartyJamCoordinator(
         }
 
         // If no query parameters existed, treat the trimmed text as a direct server/code token
-        val effectiveServerId = if (serverId.isBlank() && !trimmed.contains("://") && !trimmed.contains("?")) {
+        val effectiveServerId = if (serverId.isBlank() && !trimmed.contains("://") && !trimmed.contains("?") && !trimmed.contains("#")) {
             trimmed
         } else {
             serverId.ifBlank { "car-server" }

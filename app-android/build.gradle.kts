@@ -25,7 +25,7 @@ android {
         applicationId = "org.openplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1024
+        versionCode = 1025
         versionName = "1.0.9"
     }
 

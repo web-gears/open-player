@@ -136,4 +136,51 @@ class ArtworkContentProviderTest {
             )
         )
     }
+
+    @Test
+    fun testFavoriteBadgedArtworkIdHelpersAndValidation() {
+        assertEquals("favbadge_alb_123", ArtworkContentProvider.toFavoriteBadgedArtworkId("alb_123"))
+        assertEquals("favbadge_alb_123", ArtworkContentProvider.toFavoriteBadgedArtworkId("favbadge_alb_123"))
+
+        assertTrue(ArtworkContentProvider.isFavoriteBadgedArtworkId("favbadge_alb_123"))
+        assertFalse(ArtworkContentProvider.isFavoriteBadgedArtworkId("alb_123"))
+        assertFalse(ArtworkContentProvider.isFavoriteBadgedArtworkId(ArtworkContentProvider.FAVORITE_BADGE_PREFIX))
+        assertFalse(ArtworkContentProvider.isFavoriteBadgedArtworkId(null))
+
+        assertEquals("alb_123", ArtworkContentProvider.stripFavoriteBadgePrefix("favbadge_alb_123"))
+        assertEquals("alb_123", ArtworkContentProvider.stripFavoriteBadgePrefix("alb_123"))
+
+        assertTrue(ArtworkContentProvider.isValidArtworkId("favbadge_alb_123"))
+        assertTrue(ArtworkContentProvider.isValidArtworkId("favbadge_${"a".repeat(128)}"))
+        assertFalse(ArtworkContentProvider.isValidArtworkId("favbadge_${"a".repeat(129)}"))
+        assertFalse(ArtworkContentProvider.isValidArtworkId("favbadge_../etc/passwd"))
+        assertFalse(ArtworkContentProvider.isValidArtworkId("favbadge_favbadge_abc"))
+    }
+
+    @Test
+    fun testFavoriteBadgedCacheAndFallbackFilesAreSeparateFromBase() {
+        val tempDir = File(System.getProperty("java.io.tmpdir"), "test_favbadge_cache_${System.nanoTime()}")
+        try {
+            val baseCache = ArtworkContentProvider.getCachedArtworkFile(tempDir, "alb_123")
+            val badgedCache = ArtworkContentProvider.getCachedArtworkFile(tempDir, "favbadge_alb_123")
+            val baseFallback = ArtworkContentProvider.getFallbackArtworkFile(tempDir, "alb_123")
+            val badgedFallback = ArtworkContentProvider.getFallbackArtworkFile(tempDir, "favbadge_alb_123")
+
+            val names = setOf(baseCache.name, badgedCache.name, baseFallback.name, badgedFallback.name)
+            assertEquals(4, names.size)
+            assertEquals("art_favbadge_alb_123.png", badgedCache.name)
+            assertEquals("fallback_favbadge_alb_123.png", badgedFallback.name)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun testCalculateSampleSizeDownsamplesLargeDimensions() {
+        assertEquals(1, ArtworkContentProvider.calculateSampleSize(512, 512))
+        assertEquals(1, ArtworkContentProvider.calculateSampleSize(1024, 1024))
+        assertEquals(2, ArtworkContentProvider.calculateSampleSize(2048, 2048))
+        assertEquals(4, ArtworkContentProvider.calculateSampleSize(4096, 2000))
+        assertEquals(1, ArtworkContentProvider.calculateSampleSize(0, 0))
+    }
 }

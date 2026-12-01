@@ -351,12 +351,16 @@ fun OpenPlayerAppRoot(
 
     val onJoinJamByLinkOrCode: (String) -> Unit = { rawInput ->
         val server = activeServerConfig
-        val payload = runCatching { jamCoordinator.decodeQrDeepLink(rawInput) }.getOrNull()
-        if (payload != null && payload.providerType != ServerType.JELLYFIN) {
+        val decodeResult = runCatching { jamCoordinator.decodeQrDeepLink(rawInput) }
+        val payload = decodeResult.getOrNull()
+        if (decodeResult.isFailure || payload == null) {
+            jamBannerMessage = "Could not join Jam: ${decodeResult.exceptionOrNull()?.message ?: "Invalid Jam link"}"
+            isJamBannerError = true
+        } else if (payload.providerType != ServerType.JELLYFIN) {
             jamBannerMessage = "Party Jam requires a Jellyfin server. Navidrome / Subsonic sessions are not supported yet."
             isJamBannerError = true
         } else {
-            val resolvedServer = if (payload != null && payload.serverUrl.isNotBlank() && payload.relayToken.isNotBlank()) {
+            val resolvedServer = if (payload.serverUrl.isNotBlank() && payload.relayToken.isNotBlank()) {
                 val shouldUpdateGuestConfig = server == null ||
                     server.baseUrl != payload.serverUrl ||
                     server.providerType != payload.providerType ||
@@ -384,7 +388,7 @@ fun OpenPlayerAppRoot(
             }
 
             if (resolvedServer != null) {
-                val effectiveProviderType = payload?.providerType ?: resolvedServer.providerType
+                val effectiveProviderType = payload.providerType
                 val provider = if (effectiveProviderType == ServerType.JELLYFIN) jellyfinProvider else navidromeProvider
                 scope.launch {
                     val res = jamCoordinator.joinJamFromQrUri(provider, resolvedServer, rawInput)

@@ -335,4 +335,20 @@ class PartyJamCoordinatorTest {
         assertTrue(joinResult.exceptionOrNull() is UnsupportedOperationException)
         assertTrue(joinResult.exceptionOrNull()?.message.orEmpty().contains("Jellyfin"))
     }
+
+    @Test
+    fun decodeBareJamUrlWithoutParametersThrowsInsteadOfJoiningFallbackGroup() {
+        val strippedUrls = listOf(
+            "https://openplayer.org/jam",
+            "https://openplayer.org/jam#",
+            "openplayer://jam",
+            "intent://jam#Intent;scheme=openplayer;package=org.openplayer;end"
+        )
+        for (url in strippedUrls) {
+            val err = assertFailsWith<IllegalArgumentException>("Expected failure for bare Jam URL: $url") {
+                coordinator.decodeQrDeepLink(url)
+            }
+            assertTrue(err.message.orEmpty().contains("missing session parameters"))
+        }
+    }
 }

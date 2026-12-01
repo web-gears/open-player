@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -49,59 +50,85 @@ class ArtworkContentProvider : ContentProvider() {
         if (mode != "r") {
             throw SecurityException("ArtworkContentProvider is read-only")
         }
-        val artworkId = uri.lastPathSegment?.takeIf { isValidArtworkId(it) } ?: return null
+        val rawId = uri.lastPathSegment?.takeIf { isValidArtworkId(it) } ?: return null
         val ctx = context ?: return null
         if (ServerConfigRepository.shared.activeConfig.value == null) {
             AndroidCatalogStorage.setup(ctx)
         }
+        val isFavBadged = isFavoriteBadgedArtworkId(rawId)
+        val baseArtworkId = stripFavoriteBadgePrefix(rawId)
+        val (baseFile, isFallback) = resolveBaseArtworkFile(ctx, baseArtworkId) ?: return null
+        if (!isFavBadged) {
+            return ParcelFileDescriptor.open(baseFile, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        val targetFile = if (isFallback) {
+            getFallbackArtworkFile(ctx, rawId)
+        } else {
+            getCachedArtworkFile(ctx, rawId)
+        }
+        withArtworkLock(rawId) {
+            if (!targetFile.exists() ||
+                targetFile.length() == 0L ||
+                !hasValidImageHeader(targetFile) ||
+                targetFile.lastModified() < baseFile.lastModified()
+            ) {
+                if (targetFile.exists()) {
+                    targetFile.delete()
+                }
+                createFavoriteBadgedArtwork(baseFile, targetFile)
+            }
+        }
+        val fileToServe = if (targetFile.exists() && targetFile.length() > 0L && hasValidImageHeader(targetFile)) {
+            targetFile
+        } else {
+            baseFile
+        }
+        return ParcelFileDescriptor.open(fileToServe, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+
+    private fun resolveBaseArtworkFile(ctx: Context, artworkId: String): Pair<File, Boolean>? {
         val cacheFile = getCachedArtworkFile(ctx, artworkId)
-        val fileToServe: File? = withArtworkLock(artworkId) {
+        val result: Pair<File, Boolean> = withArtworkLock(artworkId) {
             if (isSpecialIconId(artworkId)) {
                 if (!cacheFile.exists() || cacheFile.length() == 0L || !hasValidImageHeader(cacheFile)) {
                     cacheFile.delete()
                     generateIconOrFallback(artworkId, cacheFile)
                 }
-                cacheFile
-            } else {
-                if (!cacheFile.exists() || cacheFile.length() == 0L || !hasValidImageHeader(cacheFile)) {
+                cacheFile to false
+            } else if (!cacheFile.exists() || cacheFile.length() == 0L || !hasValidImageHeader(cacheFile)) {
+                if (cacheFile.exists()) {
+                    cacheFile.delete()
+                }
+                val config = ServerConfigRepository.shared.activeConfig.value
+                val downloaded = if (config != null) {
+                    val provider = config.resolveProvider(jellyfinProvider, navidromeProvider)
+                    val url = provider.buildArtworkUrl(config, artworkId, maxWidthPx = 600)
+                    copyOrDownloadArtworkToCache(ctx, url, cacheFile)
+                } else {
+                    false
+                }
+
+                if (downloaded && cacheFile.exists() && cacheFile.length() > 0L && hasValidImageHeader(cacheFile)) {
+                    cacheFile to false
+                } else {
                     if (cacheFile.exists()) {
                         cacheFile.delete()
                     }
-                    val config = ServerConfigRepository.shared.activeConfig.value
-                    val downloaded = if (config != null) {
-                        val provider = config.resolveProvider(jellyfinProvider, navidromeProvider)
-                        val url = provider.buildArtworkUrl(config, artworkId, maxWidthPx = 600)
-                        copyOrDownloadArtworkToCache(ctx, url, cacheFile)
-                    } else {
-                        false
+                    // If remote artwork doesn't exist on server (404) or car is offline,
+                    // serve an ephemeral fallback file rather than poisoning the permanent cache file.
+                    val fallbackFile = getFallbackArtworkFile(ctx, artworkId)
+                    if (!fallbackFile.exists() || fallbackFile.length() == 0L || !hasValidImageHeader(fallbackFile)) {
+                        fallbackFile.delete()
+                        generateIconOrFallback(artworkId, fallbackFile)
                     }
-
-                    if (downloaded && cacheFile.exists() && cacheFile.length() > 0L && hasValidImageHeader(cacheFile)) {
-                        cacheFile
-                    } else {
-                        if (cacheFile.exists()) {
-                            cacheFile.delete()
-                        }
-                        // If remote artwork doesn't exist on server (404) or car is offline,
-                        // serve an ephemeral fallback file rather than poisoning the permanent cache file.
-                        val fallbackFile = getFallbackArtworkFile(ctx, artworkId)
-                        if (!fallbackFile.exists() || fallbackFile.length() == 0L || !hasValidImageHeader(fallbackFile)) {
-                            fallbackFile.delete()
-                            generateIconOrFallback(artworkId, fallbackFile)
-                        }
-                        fallbackFile
-                    }
-                } else {
-                    cacheFile
+                    fallbackFile to true
                 }
+            } else {
+                cacheFile to false
             }
         }
-
-        return if (fileToServe != null && fileToServe.exists() && fileToServe.length() > 0L) {
-            ParcelFileDescriptor.open(fileToServe, ParcelFileDescriptor.MODE_READ_ONLY)
-        } else {
-            null
-        }
+        val fileToServe = result.first
+        return if (fileToServe.exists() && fileToServe.length() > 0L) result else null
     }
 
     override fun query(
@@ -120,15 +147,43 @@ class ArtworkContentProvider : ContentProvider() {
     companion object {
         private const val TAG = "ArtworkContentProvider"
         private const val MAX_ARTWORK_BYTES = 10L * 1024L * 1024L
+        const val FAVORITE_BADGE_PREFIX = "favbadge_"
         private val ARTWORK_ID_REGEX = Regex("^[a-zA-Z0-9._-]+$")
         private val jellyfinProvider = JellyfinMusicProvider()
         private val navidromeProvider = NavidromeMusicProvider()
         private val artworkLocks = ConcurrentHashMap<String, Any>()
 
+        fun toFavoriteBadgedArtworkId(artworkId: String): String =
+            if (artworkId.startsWith(FAVORITE_BADGE_PREFIX)) artworkId else "$FAVORITE_BADGE_PREFIX$artworkId"
+
+        internal fun isFavoriteBadgedArtworkId(id: String?): Boolean =
+            id != null && id.startsWith(FAVORITE_BADGE_PREFIX) && id.length > FAVORITE_BADGE_PREFIX.length
+
+        internal fun stripFavoriteBadgePrefix(id: String): String =
+            if (isFavoriteBadgedArtworkId(id)) id.removePrefix(FAVORITE_BADGE_PREFIX) else id
+
         internal fun isValidArtworkId(id: String?): Boolean {
-            if (id.isNullOrBlank() || id.length > 128) return false
-            if (id.contains("..")) return false
-            return ARTWORK_ID_REGEX.matches(id)
+            val baseId = when {
+                id == null -> return false
+                isFavoriteBadgedArtworkId(id) -> {
+                    val stripped = id.removePrefix(FAVORITE_BADGE_PREFIX)
+                    if (stripped.startsWith(FAVORITE_BADGE_PREFIX)) return false
+                    stripped
+                }
+                else -> id
+            }
+            if (baseId.isBlank() || baseId.length > 128) return false
+            if (baseId.contains("..")) return false
+            return ARTWORK_ID_REGEX.matches(baseId)
+        }
+
+        internal fun calculateSampleSize(width: Int, height: Int, maxDimPx: Int = 1024): Int {
+            if (width <= 0 || height <= 0 || maxDimPx <= 0) return 1
+            var sampleSize = 1
+            while ((width / sampleSize) > maxDimPx || (height / sampleSize) > maxDimPx) {
+                sampleSize *= 2
+            }
+            return sampleSize
         }
 
         internal fun isSafeRedirectTarget(originUrl: String, redirectUrl: String): Boolean {
@@ -276,6 +331,114 @@ class ArtworkContentProvider : ContentProvider() {
                 tempFile.delete()
                 false
             }
+        }
+
+        internal fun createFavoriteBadgedArtwork(baseFile: File, destinationFile: File): Boolean {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(baseFile.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight, 1024)
+            }
+            val source = BitmapFactory.decodeFile(baseFile.absolutePath, decodeOpts) ?: return false
+
+            val size = 512
+            val output: Bitmap
+            try {
+                output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(output)
+                val cropSize = minOf(source.width, source.height)
+                val left = (source.width - cropSize) / 2
+                val top = (source.height - cropSize) / 2
+                val srcRect = Rect(left, top, left + cropSize, top + cropSize)
+                val dstRect = Rect(0, 0, size, size)
+                val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                canvas.drawBitmap(source, srcRect, dstRect, bitmapPaint)
+                drawFavoriteHeartBadge(canvas, size)
+            } finally {
+                source.recycle()
+            }
+
+            val tempFile = createUniqueTempFile(destinationFile)
+            return try {
+                destinationFile.parentFile?.mkdirs()
+                FileOutputStream(tempFile).use { out ->
+                    output.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                if (tempFile.length() > 0 && hasValidImageHeader(tempFile)) {
+                    if (destinationFile.exists()) destinationFile.delete()
+                    tempFile.renameTo(destinationFile)
+                } else {
+                    tempFile.delete()
+                    false
+                }
+            } catch (_: Exception) {
+                tempFile.delete()
+                false
+            } finally {
+                output.recycle()
+            }
+        }
+
+        private fun drawFavoriteHeartBadge(canvas: Canvas, size: Int) {
+            val s = size.toFloat()
+            val radius = s * 0.18f
+            val margin = s * 0.045f
+            val cx = s - margin - radius
+            val cy = s - margin - radius
+
+            val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(120, 0, 0, 0)
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, radius + s * 0.012f, haloPaint)
+
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(232, 12, 16, 24)
+                style = Paint.Style.FILL
+            }
+            canvas.drawCircle(cx, cy, radius, bgPaint)
+
+            val borderWidth = s * 0.012f
+            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(225, 255, 255, 255)
+                style = Paint.Style.STROKE
+                strokeWidth = borderWidth
+            }
+            canvas.drawCircle(cx, cy, radius - borderWidth / 2f, borderPaint)
+
+            val heartPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F43F5E")
+                style = Paint.Style.FILL
+            }
+            val hw = radius * 0.54f
+            val hy = cy - hw * 0.08f
+            val heartPath = Path().apply {
+                moveTo(cx, hy - hw * 0.40f)
+                cubicTo(
+                    cx - hw * 0.36f, hy - hw * 1.08f,
+                    cx - hw * 1.02f, hy - hw * 0.72f,
+                    cx - hw * 1.02f, hy - hw * 0.12f
+                )
+                cubicTo(
+                    cx - hw * 1.02f, hy + hw * 0.42f,
+                    cx - hw * 0.34f, hy + hw * 0.80f,
+                    cx, hy + hw * 1.02f
+                )
+                cubicTo(
+                    cx + hw * 0.34f, hy + hw * 0.80f,
+                    cx + hw * 1.02f, hy + hw * 0.42f,
+                    cx + hw * 1.02f, hy - hw * 0.12f
+                )
+                cubicTo(
+                    cx + hw * 1.02f, hy - hw * 0.72f,
+                    cx + hw * 0.36f, hy - hw * 1.08f,
+                    cx, hy - hw * 0.40f
+                )
+                close()
+            }
+            canvas.drawPath(heartPath, heartPaint)
         }
 
         private fun drawFullShuffleIcon(canvas: Canvas, size: Int) {

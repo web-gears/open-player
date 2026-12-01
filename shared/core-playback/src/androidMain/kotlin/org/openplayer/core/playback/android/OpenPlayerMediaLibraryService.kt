@@ -160,6 +160,9 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val autoAddPreservation = AutoAddPreservationState()
+    private val browsedCollectionNodeIds = java.util.Collections.newSetFromMap(
+        java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    )
     private val jellyfinProvider = JellyfinMusicProvider()
     private val navidromeProvider = NavidromeMusicProvider()
 
@@ -479,28 +482,30 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
         }
     }
 
+    private fun rememberBrowsedCollectionNode(parentId: String) {
+        if (parentId.startsWith("album_") ||
+            parentId.startsWith("playlist_") ||
+            parentId.startsWith("artist_")
+        ) {
+            if (browsedCollectionNodeIds.size >= 128 && parentId !in browsedCollectionNodeIds) {
+                browsedCollectionNodeIds.clear()
+            }
+            browsedCollectionNodeIds.add(parentId)
+        }
+    }
+
     fun notifyAllBrowseNodesChanged() {
         val session = mediaLibrarySession ?: return
         if (ServerConfigRepository.shared.isConfigured) {
             runCatching { session.clearReplicatedLibraryError() }
         }
-        val nodes = listOf(
-            NODE_ROOT,
-            NODE_TAB_HOME,
-            NODE_TAB_SHUFFLES,
-            NODE_TAB_LIBRARY,
-            NODE_TAB_OFFLINE,
-            NODE_GENRE_SHUFFLES,
-            NODE_DECADE_SHUFFLES,
-            NODE_PLAYLISTS,
-            NODE_ARTISTS,
-            NODE_ALBUMS
+        val playlistIds = OpenPlayerCatalogRepository.shared.getPlaylists(false).map { it.id }
+        val nodes = collectBrowseNodesToNotify(
+            playlistIds = playlistIds,
+            browsedCollectionNodes = browsedCollectionNodeIds
         )
         for (node in nodes) {
             runCatching { session.notifyChildrenChanged(node, Int.MAX_VALUE, null) }
-        }
-        for (pl in OpenPlayerCatalogRepository.shared.getPlaylists(false)) {
-            runCatching { session.notifyChildrenChanged("playlist_${pl.id}", Int.MAX_VALUE, null) }
         }
     }
 
@@ -1144,7 +1149,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                     val trackId = parts.getOrNull(1)?.substringAfter("_") ?: ""
                     val track = catalogRepo.getTracks(false).firstOrNull { it.id == trackId }
                     track?.let {
-                        val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, resolveTrackArtworkId(it))
+                        val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, resolveBrowseTrackArtworkId(it))
                         playableTrackNode(it, artUri, mediaId = mediaId)
                     }
                 }
@@ -1156,7 +1161,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                     val track = catalogRepo.getPlaylistTracksOrdered(playlistId, false).firstOrNull { it.id == trackId }
                         ?: catalogRepo.getTracks(false).firstOrNull { it.id == trackId }
                     track?.let {
-                        val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, resolveTrackArtworkId(it))
+                        val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, resolveBrowseTrackArtworkId(it))
                         playableTrackNode(it, artUri, mediaId = mediaId)
                     }
                 }
@@ -1200,7 +1205,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                     val track = catalogRepo.getTracks(offlineOnly).firstOrNull { it.id == trackId }
                         ?: catalogRepo.getTracks(false).firstOrNull { it.id == trackId }
                     track?.let {
-                        val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, resolveTrackArtworkId(it))
+                        val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, resolveBrowseTrackArtworkId(it))
                         playableTrackNode(it, artUri, mediaId = mediaId)
                     }
                 }
@@ -1654,7 +1659,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                                     browsableNode("album_${entry.id}", entry.title, "Cached Album • ${entry.artistName}", isGrid = true, artworkUri = artUri)
                                 }
                                 is Track -> {
-                                    val artId = resolveTrackArtworkId(entry)
+                                    val artId = resolveBrowseTrackArtworkId(entry)
                                     val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, artId)
                                     playableActionNode("offline_track_${entry.id}", entry.title, entry.artistName, artworkUri = artUri)
                                 }
@@ -1664,6 +1669,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                     }
                 }
                 else -> {
+                    rememberBrowsedCollectionNode(parentId)
                     val items = when {
                         parentId.startsWith("album_") -> {
                             val albumId = parentId.removePrefix("album_")
@@ -1704,7 +1710,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                                 val tracks = catalogRepo.getArtistTracks(artistId, offlineOnly)
                                     .ifEmpty { catalogRepo.getArtistTracks(artistId, false) }
                                 tracks.map { t ->
-                                    val artId = resolveTrackArtworkId(t)
+                                    val artId = resolveBrowseTrackArtworkId(t)
                                     val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, artId)
                                     playableTrackNode(t, artUri)
                                 }
@@ -2389,7 +2395,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
             val matchingTracks = catalogRepo.searchCatalog(q, offlineOnly)
                 .take(30)
                 .map { t ->
-                    val artId = resolveTrackArtworkId(t)
+                    val artId = resolveBrowseTrackArtworkId(t)
                     val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, artId)
                     playableTrackNode(t, artUri)
                 }
@@ -2537,7 +2543,7 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                 )
             )
             val trackItems = tracks.mapIndexed { idx, t ->
-                val artId = resolveTrackArtworkId(t)
+                val artId = resolveBrowseTrackArtworkId(t)
                 val artUri = ArtworkContentProvider.getArtworkContentUri(this@OpenPlayerMediaLibraryService, artId)
                 playableTrackNode(t, artUri, mediaId = "${prefix}_${collectionId}_track_${idx}_${t.id}")
             }
@@ -2680,6 +2686,12 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
                     provider = provider,
                     serverConfig = config
                 )
+            }
+            track.albumId?.takeIf { it.isNotBlank() }?.let { albumId ->
+                runCatching { mediaLibrarySession?.notifyChildrenChanged("album_$albumId", Int.MAX_VALUE, null) }
+            }
+            track.artistId?.takeIf { it.isNotBlank() }?.let { artistId ->
+                runCatching { mediaLibrarySession?.notifyChildrenChanged("artist_$artistId", Int.MAX_VALUE, null) }
             }
             updateCustomLayout()
         }
@@ -2870,6 +2882,44 @@ open class OpenPlayerMediaLibraryService : MediaLibraryService() {
             track.artworkId?.takeIf { it.isNotBlank() }
                 ?: track.albumId?.takeIf { it.isNotBlank() }
                 ?: track.id
+
+        internal fun resolveBrowseTrackArtworkId(track: Track): String {
+            val baseId = resolveTrackArtworkId(track)
+            return if (track.isFavorite) {
+                ArtworkContentProvider.toFavoriteBadgedArtworkId(baseId)
+            } else {
+                baseId
+            }
+        }
+
+        internal fun collectBrowseNodesToNotify(
+            playlistIds: Collection<String>,
+            browsedCollectionNodes: Collection<String>
+        ): List<String> {
+            val nodes = linkedSetOf(
+                NODE_ROOT,
+                NODE_TAB_HOME,
+                NODE_TAB_SHUFFLES,
+                NODE_TAB_LIBRARY,
+                NODE_TAB_OFFLINE,
+                NODE_GENRE_SHUFFLES,
+                NODE_DECADE_SHUFFLES,
+                NODE_PLAYLISTS,
+                NODE_ARTISTS,
+                NODE_ALBUMS
+            )
+            for (playlistId in playlistIds) {
+                if (playlistId.isNotBlank()) {
+                    nodes.add("playlist_$playlistId")
+                }
+            }
+            for (nodeId in browsedCollectionNodes) {
+                if (nodeId.isNotBlank()) {
+                    nodes.add(nodeId)
+                }
+            }
+            return nodes.toList()
+        }
         private const val META_UNIFIED_QUEUE_ENGINE = "org.openplayer.UNIFIED_QUEUE_ENGINE"
         const val NODE_ROOT = "openplayer_root"
         const val NODE_SETUP_REQUIRED = "node_setup_required"

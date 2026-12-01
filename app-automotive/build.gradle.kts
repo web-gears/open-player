@@ -23,7 +23,7 @@ android {
         applicationId = "org.openplayer"
         minSdk = 29 // Android Automotive OS minimum API level
         targetSdk = 36
-        versionCode = 2024
+        versionCode = 2025
         versionName = "1.0.9-automotive"
     }
 

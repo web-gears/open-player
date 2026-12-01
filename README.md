@@ -4,28 +4,28 @@ Cross-platform, self-hosted-first music player for **Android**, **iOS**, **Andro
 
 ## Highlights
 - **Pluggable Server Architecture (`:shared:core-provider`):**
-  - **Jellyfin (`:provider-jellyfin`):** Full authentication, passwordless **QuickConnect** (for car dashboards), incremental catalog & playlist sync, `/Audio/{Id}/universal` adaptive transcoding, playback reporting, and WebSocket / Session-based **Party Jams**.
-  - **Navidrome (`:provider-navidrome`):** Second provider module designed around Navidrome's Native REST API + OpenSubsonic API (`replayGain`, `stream.view` transcoding, `getTopSongs`, and `scrobble`).
+  - **Jellyfin (`:provider-jellyfin`):** Username/password and passwordless **QuickConnect** authentication (for car dashboards), incremental and periodic catalog and playlist sync, `/Audio/{Id}/universal` direct play and configurable transcoding presets (with automatic fallback), favorites sync, and server-relayed **Party Jams**.
+  - **Navidrome (`:provider-navidrome`):** Subsonic / OpenSubsonic REST API v1.16.1 provider with salted MD5 token authentication, OpenSubsonic `replayGain` tags, `getTopSongs` support, favorites sync, and `stream.view` direct play and transcoding presets.
 - **One Repo, Multiple Platform Entrypoints:**
-  - `:app-android`: Phone & Tablet Compose Multiplatform UI + **Android Auto** projection + **Google Cast**.
+  - `:app-android`: Android Compose Multiplatform UI + **Android Auto** projection + **Google Cast**.
   - `:app-automotive`: Native **Android Automotive OS (AAOS)** car APK (`android.hardware.type.automotive`) with Parked QuickConnect login & Car Party Jam QR Host screen.
   - `app-ios`: Native **iOS** SwiftUI host + **Apple CarPlay** scene delegate.
   - Android and AAOS share the exact same `OpenPlayerMediaLibraryService` (`androidx.media3`) in `:shared:core-playback`.
 - **Smart Shuffles & Navigation:**
-  - **Full Library Shuffle**, **Genre Shuffle**, and **Decade Shuffle** (`1960s`–`2020s`).
+  - **Full Library Shuffle**, **Favorites Shuffle**, **Genre Shuffle**, and **Decade Radios** (grouped by release year, with podcast/audiobook exclusion from music shuffles and sequential spoken-word playback).
   - **Artist "Best Of" & Artist Shuffle:** Composite ranking using Favorites, Star/Community Ratings, and Play Counts.
   - **Album & Playlist Navigation:** Play All, Shuffle All, or **Start From Track N** (preserving tracks $1 \dots N-1$ and $N+1 \dots \text{end}$ in the queue, with anchor-preserving dynamic shuffle toggling).
 - **Dual-Tier Offline Cache (`:shared:core-cache`):**
-  - **Tier 1 (Rolling LRU Cache):** Automatically caches streamed tracks up to a configurable byte quota.
-  - **Tier 2 (Pinned Offline Cache):** Permanent offline storage for Favorites, selected Playlists, and Albums—protected from LRU eviction.
-- **Audio DSP Pipeline:**
-  - Gapless playback, **ReplayGain** (Track & Album modes with pre-amp & peak limiter), **Smart Album-Aware Crossfade** (skips crossfading consecutive tracks of the same album), and per-output **Equalizer** profiles.
-- **Car Party / Group Jams (`:shared:core-jam`):**
-  - **Host Speaker Mode:** Only the Host device (car head unit or party speaker phone) outputs physical audio.
-  - **Guest Controller Mode:** Friends scan the Host's QR code using their OpenPlayer app and server account to view live synchronized playback and add/reorder/control tracks in the Host's queue.
+  - **Tier 1 (Rolling LRU Cache):** Automatically caches streamed tracks up to configurable byte and track-count quotas.
+  - **Tier 2 (Pinned Offline Cache):** Permanent offline storage for Favorites, selected Playlists, and Albums, protected from LRU eviction.
+- **Audio DSP Pipeline (OpenPlayer Pro):**
+  - **ReplayGain** (Track & Album loudness leveling with peak clipping protection) and **Smart Album-Aware Crossfade** (equal-power 3s/6s/10s transitions that automatically bypass crossfade between consecutive tracks of the same album).
+- **Car Party / Group Jams (`:shared:core-jam`, Jellyfin only):**
+  - **Host Speaker Mode (Pro):** Only the Host device (car head unit or party speaker phone) outputs physical audio.
+  - **Guest Controller Mode (Free):** Friends scan the Host's QR code or open the invite link (`https://openplayer.org/jam#...`, keeping session parameters in the URL `#fragment`) to inspect the live queue, search the library, send tracks, and control playback without entering your server password.
   - **Planned (Tier 2 Roadmap):** E2E-encrypted WebSocket relay (`jam.openplayer.org` on Cloudflare Workers Free Tier + Durable Objects WebSocket Hibernation API) so host Jellyfin tokens never leave the host device.
 - **OpenPlayer Pro (`:shared:core-billing`):**
-  - Optional Pro entitlement via Google Play Billing supporting Party Jam hosting, Smart Crossfade, ReplayGain, and Auto-Add to Queue across phone and vehicle.
+  - Optional Pro entitlement via Google Play Billing supporting Party Jam hosting (Jellyfin), Smart Crossfade, ReplayGain, and Auto-Add to Queue across phone and vehicle.
 
 ---
 
@@ -42,10 +42,10 @@ Applies to `:app-automotive` parked flows (`CarSignInAndJamActivity`):
 
 | Rule | Requirement Level | Specification | Implementation in OpenPlayer |
 | :--- | :--- | :--- | :--- |
-| **Top-Left Close Affordance** | **MUST** | Provide an explicit Close affordance at the top-left to exit overlay/settings. | Dedicated `Close` button at top-left ($96 \times 76\text{dp}$) calling `finish()`. |
+| **Top-Left Close Affordance** | **MUST** | Provide an explicit Close affordance at the top-left to exit overlay/settings. | Dedicated `76x76dp` back/exit button (`ic_arrow_back`) at top-left returning to the Car Media Center (`exitToCarMediaCenter()`). |
 | **Minimum Touch Targets** | **MUST** | Touch targets must be at least **$76 \times 76\text{dp}$**. | All buttons, text fields, and selection pills enforce `minHeight = 76dp` and square targets $\ge 76\text{dp}$. |
 | **In-Car Typography Scale** | **MUST** | **$\ge 32\text{dp}$** for primary text, **$\ge 24\text{dp}$** for secondary text. | Section titles set to $32\text{sp}$, labels & inputs set to $24\text{sp}$–$26\text{sp}$, QuickConnect code at $48\text{sp}$. |
-| **Contrast Ratio** | **MUST** | Minimum **4.5:1** contrast between text/icons and background. | Dark theme (`#0B0F17`) with text (`#FFFFFF`, `#E2E8F0`) and primary buttons (`#4ADE80`) exceeding $10:1$ contrast. |
+| **Contrast Ratio** | **MUST** | Minimum **4.5:1** contrast between text/icons and background. | High-contrast dark surfaces (`#0A0B0E` / `#12141A`) with `#F8FAFC` / `#94A3B8` text and `#F97316` / `#FBBF24` accents. |
 | **Target Spacing** | **SHOULD** | At least **$24\text{dp}$** spacing between distinct interactive elements. | Spacing between all controls and buttons set to $\ge 24\text{dp}$. |
 | **Dark Theme** | **SHOULD** | Unified dark theme across all custom views to eliminate driver glare at night. | Fully implemented dark palette across all activities and overlays. |
 | **String Conciseness** | **SHOULD** | Keep text strings concise (recommended $\le 120$ characters) to minimize cognitive load. | Glanceable step-by-step instructions. |
@@ -54,7 +54,7 @@ Applies to `:app-automotive` parked flows (`CarSignInAndJamActivity`):
 ### 3. Media Browse Tree Guidelines
 Applies to `OpenPlayerMediaLibraryService` (`MediaLibraryService`):
 - **Maximum 4 Top-Level Tabs:** Strictly enforced:
-  1. `Home` (Shuffle All, Favorites Shuffle, Active Car Party Jam, and Last Played)
+  1. `Mixes` (Shuffle All, Favorites Shuffle, Active Car Party Jam, and Last Played)
   2. `Shuffles` (By Genre and Decade)
   3. `Library` (Playlists, Artists, Albums)
   4. `Offline` (Pinned & Cached Music)

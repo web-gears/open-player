@@ -739,4 +739,47 @@ class OpenPlayerMediaLibraryServiceTest {
         assertEquals(listOf(true), observedShuffles)
         assertTrue(recordedOther.contains("onPlaybackStateChanged"))
     }
+
+    @Test
+    fun testResolveBrowseTrackArtworkIdAddsFavoriteBadgeOnlyWhenFavorited() {
+        val baseTrack = Track(
+            id = "trk_1",
+            serverId = "srv_1",
+            title = "Track",
+            artistName = "Artist",
+            albumId = "alb_1",
+            artworkId = "art_1",
+            isFavorite = false
+        )
+        assertEquals("art_1", OpenPlayerMediaLibraryService.resolveBrowseTrackArtworkId(baseTrack))
+        assertEquals(
+            "favbadge_art_1",
+            OpenPlayerMediaLibraryService.resolveBrowseTrackArtworkId(baseTrack.copy(isFavorite = true))
+        )
+
+        val albumFallbackFav = baseTrack.copy(artworkId = null, isFavorite = true)
+        assertEquals("favbadge_alb_1", OpenPlayerMediaLibraryService.resolveBrowseTrackArtworkId(albumFallbackFav))
+
+        val idFallbackFav = baseTrack.copy(artworkId = " ", albumId = null, isFavorite = true)
+        assertEquals("favbadge_trk_1", OpenPlayerMediaLibraryService.resolveBrowseTrackArtworkId(idFallbackFav))
+    }
+
+    @Test
+    fun testCollectBrowseNodesToNotifyIncludesCorePlaylistsAndBrowsedCollections() {
+        val nodes = OpenPlayerMediaLibraryService.collectBrowseNodesToNotify(
+            playlistIds = listOf("pl_1", "pl_2", "", "pl_1"),
+            browsedCollectionNodes = listOf("album_a1", "playlist_pl_1", "artist_ar1", "album_a1", " ")
+        )
+
+        assertTrue(nodes.contains(OpenPlayerMediaLibraryService.NODE_ROOT))
+        assertTrue(nodes.contains(OpenPlayerMediaLibraryService.NODE_TAB_HOME))
+        assertTrue(nodes.contains(OpenPlayerMediaLibraryService.NODE_TAB_OFFLINE))
+        assertTrue(nodes.contains(OpenPlayerMediaLibraryService.NODE_ALBUMS))
+        assertTrue(nodes.contains("playlist_pl_1"))
+        assertTrue(nodes.contains("playlist_pl_2"))
+        assertTrue(nodes.contains("album_a1"))
+        assertTrue(nodes.contains("artist_ar1"))
+        assertEquals(1, nodes.count { it == "playlist_pl_1" })
+        assertEquals(1, nodes.count { it == "album_a1" })
+    }
 }

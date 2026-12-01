@@ -50,7 +50,6 @@ import org.openplayer.core.database.OpenPlayerCatalogRepository
 import org.openplayer.core.database.ServerConfigRepository
 import org.openplayer.core.jam.PartyJamCoordinator
 import org.openplayer.core.model.AudioStreamPreset
-import org.openplayer.core.model.JamQrPayload
 import org.openplayer.core.model.ProFeature
 import org.openplayer.core.model.ReplayGainMode
 import org.openplayer.core.model.ServerType
@@ -467,11 +466,14 @@ class CarSignInAndJamActivity : Activity() {
 
     private fun ensureJamHosting(config: ServerConnectionConfig, forceRestart: Boolean = false) {
         if (!config.supportsPartyJam) return
-        if (isHostingStarted && !forceRestart) return
+        if (isHostingStarted && jamCoordinator.jamState.value.isActive && !forceRestart) return
         isHostingStarted = true
         sessionScope.launch {
             val provider = config.resolveProvider(jellyfinProvider, navidromeProvider)
-            jamCoordinator.startHostingJam(provider, config)
+            val res = jamCoordinator.startHostingJam(provider, config)
+            if (res.isFailure) {
+                isHostingStarted = false
+            }
         }
     }
 
@@ -482,12 +484,21 @@ class CarSignInAndJamActivity : Activity() {
                 var lastIsActive = jamCoordinator.jamState.value.isActive
                 var lastGuestCount = jamCoordinator.jamState.value.guestCount
                 var lastGuestNames = jamCoordinator.jamState.value.participants.filter { !it.isHost }.map { it.userId }
+                var lastQrDeepLinkUri = jamCoordinator.jamState.value.qrDeepLinkUri
+                var lastJamGroupId = jamCoordinator.jamState.value.jamGroupId
                 jamCoordinator.jamState.collect { jam ->
                     val currentGuests = jam.participants.filter { !it.isHost }.map { it.userId }
-                    if (jam.isActive != lastIsActive || jam.guestCount != lastGuestCount || currentGuests != lastGuestNames) {
+                    if (jam.isActive != lastIsActive ||
+                        jam.guestCount != lastGuestCount ||
+                        currentGuests != lastGuestNames ||
+                        jam.qrDeepLinkUri != lastQrDeepLinkUri ||
+                        jam.jamGroupId != lastJamGroupId
+                    ) {
                         lastIsActive = jam.isActive
                         lastGuestCount = jam.guestCount
                         lastGuestNames = currentGuests
+                        lastQrDeepLinkUri = jam.qrDeepLinkUri
+                        lastJamGroupId = jam.jamGroupId
                         val currentConfig = ServerConfigRepository.shared.activeConfig.value
                         if (currentConfig != null && !showSetupScreen) {
                             renderSettingsScreen(currentConfig)
@@ -1271,25 +1282,18 @@ class CarSignInAndJamActivity : Activity() {
                 jamLiveReadout.setTextColor(C_CRIMSON_PULSE)
                 return
             }
+            ensureJamHosting(config)
+            val qrUri = jamCoordinator.jamState.value.qrDeepLinkUri
+            if (qrUri.isNullOrBlank()) {
+                qrImageView.visibility = View.GONE
+                refreshQrBtn.visibility = View.VISIBLE
+                jamLiveReadout.setTextColor(C_INSTRUMENT_AMBER)
+                jamLiveReadout.text = "Starting Car Party Jam session..."
+                return
+            }
             qrImageView.visibility = View.VISIBLE
             refreshQrBtn.visibility = View.VISIBLE
             jamLiveReadout.setTextColor(C_INSTRUMENT_AMBER)
-            ensureJamHosting(config)
-            val qrUri = jamCoordinator.jamState.value.qrDeepLinkUri ?: run {
-                val fallbackPayload = JamQrPayload(
-                    providerType = config.providerType,
-                    serverUrl = config.baseUrl,
-                    serverId = config.serverId,
-                    jamGroupId = "car-jam-group",
-                    hostSessionId = "${config.deviceId}-${config.userId}",
-                    hostUserName = config.username,
-                    hostDeviceName = config.deviceName,
-                    hostUserId = config.userId,
-                    relayToken = config.accessToken,
-                    hostDeviceId = config.deviceId
-                )
-                jamCoordinator.encodeQrDeepLink(fallbackPayload)
-            }
             val qrPixelSize = maxOf(512, dp(qrSizeDp))
             qrImageView.setImageBitmap(generateQrBitmap(qrUri, qrPixelSize))
             val currentGuests = jamCoordinator.jamState.value.participants.filter { !it.isHost }
@@ -1318,8 +1322,8 @@ class CarSignInAndJamActivity : Activity() {
 
         refreshQrBtn.setOnClickListener {
             checkSessionValidity(config)
+            jamLiveReadout.text = "Refreshing Jam QR session..."
             ensureJamHosting(config, forceRestart = true)
-            populateQrCode()
         }
 
         jamToggleBtn.setOnClickListener {
