@@ -84,10 +84,17 @@
     (function() {
       var hashParams = window.location.hash ? window.location.hash.substring(1) : "";
       var searchParams = window.location.search ? window.location.search.substring(1) : "";
-      var paramStr = hashParams || searchParams;
+      var isFallback = /(?:^|&)fallback=1(?:&|$)/.test(searchParams);
+      var cleanSearch = searchParams
+        .split("&")
+        .filter(function(p) { return p && p !== "fallback=1"; })
+        .join("&");
+      var paramStr = hashParams || cleanSearch;
       var querySuffix = paramStr ? ("?" + paramStr) : "";
       var customSchemeUri = "openplayer://jam" + querySuffix;
-      var safeFallbackUrl = encodeURIComponent(window.location.origin + window.location.pathname);
+      var safeFallbackUrl = encodeURIComponent(
+        window.location.origin + window.location.pathname + "?fallback=1" + (paramStr ? ("#" + paramStr) : "")
+      );
       var androidIntentUri = "intent://jam" + querySuffix + "#Intent;scheme=openplayer;package=org.openplayer;S.browser_fallback_url=" + safeFallbackUrl + ";end";
 
       window.__openPlayerParamStr = paramStr;
@@ -97,11 +104,13 @@
       var ua = navigator.userAgent || "";
       var isAndroid = /Android/i.test(ua);
 
-      // Immediately launch the native app via Android intent:// or custom scheme
-      if (isAndroid) {
-        window.location.replace(androidIntentUri);
-      } else {
-        window.location.replace(customSchemeUri);
+      // Immediately launch the native app via Android intent:// or custom scheme when session params are present
+      if (paramStr && !isFallback) {
+        if (isAndroid) {
+          window.location.replace(androidIntentUri);
+        } else {
+          window.location.replace(customSchemeUri);
+        }
       }
     })();
   </script>
@@ -127,11 +136,16 @@
       intentBtn.href = isAndroid ? window.__openPlayerIntentUri : window.__openPlayerCustomUri;
       schemeBtn.href = window.__openPlayerCustomUri;
 
-      var params = new URLSearchParams(window.__openPlayerParamStr || "");
-      var group = params.get("group");
-      if (group) {
+      if (!window.__openPlayerParamStr) {
         document.getElementById("jam-desc").textContent =
-          "Ready to join session \"" + group + "\". Tap below if OpenPlayer did not open automatically.";
+          "Scan a Car Party Jam QR code from your car display or host device to join an active session.";
+      } else {
+        var params = new URLSearchParams(window.__openPlayerParamStr);
+        var group = params.get("group");
+        if (group) {
+          document.getElementById("jam-desc").textContent =
+            "Ready to join session \"" + group + "\". Tap below if OpenPlayer did not open automatically.";
+        }
       }
 
       copyBtn.addEventListener("click", function() {

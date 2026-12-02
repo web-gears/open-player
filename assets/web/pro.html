@@ -87,19 +87,29 @@
   </style>
   <script>
     (function() {
-      var search = window.location.search || "";
-      var customSchemeUri = "openplayer://pro" + search;
-      var fallbackUrl = encodeURIComponent(window.location.href);
-      var androidIntentUri = "intent://pro" + search + "#Intent;scheme=openplayer;package=org.openplayer;S.browser_fallback_url=" + fallbackUrl + ";end";
+      var searchParams = new URLSearchParams(window.location.search);
+      var isFallback = searchParams.get("fallback") === "1";
+      var cleanParams = new URLSearchParams(window.location.search);
+      cleanParams.delete("fallback");
+      var cleanQuery = cleanParams.toString() ? ("?" + cleanParams.toString()) : "";
+
+      var fallbackParams = new URLSearchParams(cleanParams.toString());
+      fallbackParams.set("fallback", "1");
+      var fallbackUrl = encodeURIComponent(window.location.origin + window.location.pathname + "?" + fallbackParams.toString());
+
+      var customSchemeUri = "openplayer://pro" + cleanQuery;
+      var androidIntentUri = "intent://pro" + cleanQuery + "#Intent;scheme=openplayer;package=org.openplayer;S.browser_fallback_url=" + fallbackUrl + ";end";
 
       window.__openPlayerProCustomUri = customSchemeUri;
       window.__openPlayerProIntentUri = androidIntentUri;
 
-      var ua = navigator.userAgent || "";
-      if (/Android/i.test(ua)) {
-        window.location.replace(androidIntentUri);
-      } else {
-        window.location.replace(customSchemeUri);
+      if (!isFallback) {
+        var ua = navigator.userAgent || "";
+        if (/Android/i.test(ua)) {
+          window.location.replace(androidIntentUri);
+        } else {
+          window.location.replace(customSchemeUri);
+        }
       }
     })();
   </script>
